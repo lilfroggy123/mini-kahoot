@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mini Kahoot – Host Screen</title>
+  <style>
+    :root {
+      --bg: #0f1226;
+      --card: #171a36;
+      --accent: #6c63ff;
+      --accent-2: #22c55e;
+      --text: #f7f7ff;
+      --muted: #a9add1;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      background: radial-gradient(1200px 600px at 20% -10%, #21245a, transparent), var(--bg);
+      color: var(--text);
+    }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 24px; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    h1 { font-size: clamp(22px, 3vw, 34px); margin: 0; letter-spacing: .5px; }
+    .card { background: linear-gradient(180deg, #1b1f4a, #141733); border:1px solid #2a2e6b; border-radius: 18px; padding: 18px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+    .row { display:flex; flex-wrap:wrap; gap:16px; }
+    .col { flex:1 1 300px; }
+    .muted { color: var(--muted); }
+    button { background: var(--accent); color: white; border: none; padding: 12px 16px; border-radius: 12px; font-weight: 700; cursor: pointer; transition: transform .06s ease, opacity .2s ease; }
+    button:hover { opacity: .95; }
+    button:active { transform: translateY(1px); }
+    button.ghost { background: transparent; border:1px solid #3b3f86; color: var(--text); }
+    button.success { background: var(--accent-2); }
+    button.danger { background: var(--danger); }
+    input, select { width: 100%; padding: 12px 14px; background: #0d1030; color: var(--text); border:1px solid #2c3172; border-radius: 12px; }
+    .pill { display:inline-flex; align-items:center; gap:8px; background:#0e1033; border:1px solid #30358a; padding:8px 12px; border-radius:999px; }
+    .grid { display:grid; gap:12px; grid-template-columns: repeat(2, minmax(0,1fr)); }
+    @media (min-width: 700px){ .grid { grid-template-columns: repeat(4, minmax(0,1fr)); } }
+
+    /* Answer buttons */
+    .answer { padding:16px; border-radius: 14px; border:1px solid #2e3375; background:#12143a; cursor:pointer; text-align:center; font-weight:700; }
+    .answer.correct { outline:2px solid #22c55e; background:#0f2a1b; }
+    .answer.wrong { outline:2px solid #ef4444; background:#2a0f14; }
+    .answer.disabled { opacity:.55; pointer-events:none; }
+
+    /* Players */
+    .player { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; border-radius:12px; background:#10133a; border:1px solid #2b3075; }
+    .name { font-weight:800; }
+    .score { color:#a3e9b9; font-weight:800; }
+
+    .timer { font-weight:900; font-size: clamp(22px, 6vw, 48px); letter-spacing: 1px; }
+    .progress { height: 10px; background:#0f1130; border-radius:999px; overflow:hidden; border:1px solid #2a2e6b; }
+    .bar { height: 100%; background: linear-gradient(90deg, #22c55e, #6c63ff); width: 100%; transition: width .2s linear; }
+
+    .footer { display:flex; gap:10px; flex-wrap:wrap; }
+    .badge { font-size:12px; color:#cfd2ff; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>🎉 Mini Kahoot – Host</h1>
+      <div class="pill"><span>Mode:</span><strong> Party (single-screen)</strong></div>
+    </header>
+
+    <!-- LOBBY -->
+    <section id="lobby" class="card" aria-live="polite">
+      <h2>Lobby</h2>
+      <p class="muted">Add players, tweak settings, then press <b>Start Game</b>. This version is single-screen (perfect for a call, classroom, or couch). You control reveal & scoring.</p>
+      <div class="row" style="margin-top:12px;">
+        <div class="col">
+          <div class="card" style="background:#12143a;">
+            <h3>Add Player</h3>
+            <div class="row">
+              <div class="col"><input id="playerName" placeholder="Player name" aria-label="Player name" /></div>
+              <div class="col" style="flex:0 0 160px;"><button id="addPlayerBtn" class="success" title="Add player">Add</button></div>
+            </div>
+            <div class="row" style="margin-top:10px;">
+              <div class="col"><button id="shuffleQuestions" class="ghost">Shuffle Questions</button></div>
+              <div class="col">
+                <label class="muted" for="qTimer">Timer per question</label>
+                <select id="qTimer">
+                  <option value="10">10s</option>
+                  <option value="15">15s</option>
+                  <option value="20" selected>20s</option>
+                  <option value="30">30s</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="col">
+          <div class="card" style="background:#12143a;">
+            <h3>Players</h3>
+            <div id="players"></div>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex; gap:10px; margin-top:14px;">
+        <button id="startBtn">▶ Start Game</button>
+        <button id="clearPlayers" class="ghost">Clear Players</button>
+      </div>
+    </section>
+
+    <!-- GAME -->
+    <section id="game" class="card" hidden>
+      <div class="row" style="align-items:center;">
+        <div class="col"><h2 id="qHead">Question</h2></div>
+        <div class="col" style="flex:0 0 220px; text-align:right;">
+          <div class="timer" id="timer">20</div>
+          <div class="progress"><div id="bar" class="bar"></div></div>
+        </div>
+      </div>
+
+      <p id="qText" style="font-size: clamp(16px, 2.2vw, 22px); font-weight:700; margin-top:10px;"></p>
+      <div id="answers" class="grid" aria-live="polite"></div>
+
+      <div class="footer" style="margin-top:16px;">
+        <button id="revealBtn" class="ghost">Reveal Answer</button>
+        <button id="awardBtn" class="success" disabled>Award Points</button>
+        <button id="nextBtn">Next ▶</button>
+      </div>
+
+      <p class="badge">Tip: After revealing, tap player names below to toggle who got it right, then press <b>Award Points</b>.</p>
+    </section>
+
+    <!-- LEADERBOARD / CONTROLS -->
+    <section id="scoreboard" class="card" hidden>
+      <h3>Leaderboard</h3>
+      <div id="leaderboard" class="row"></div>
+    </section>
+
+    <section id="gameover" class="card" hidden>
+      <h2>🏁 Game Over</h2>
+      <div id="finalboard" class="row"></div>
+      <div style="margin-top:12px; display:flex; gap:10px; flex-wrap:wrap;">
+        <button id="playAgain">Play Again</button>
+        <button id="exportBtn" class="ghost">Export Scores (JSON)</button>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // ===== QUIZ DATA =====
+    const QUIZ = [
+      { q: "What’s the capital of Australia?", options: ["Sydney","Melbourne","Canberra","Perth"], correct: 2 },
+      { q: "In Roblox, what does ‘Obby’ mean?", options: ["Obstacle Course","Outfit Builder","Online Battle","Object Builder"], correct: 0 },
+      { q: "Which is the smallest planet in our solar system?", options: ["Mercury","Mars","Venus","Pluto"], correct: 0 },
+      { q: "Who created Minecraft?", options: ["Markus ‘Notch’ Persson","David Baszucki","Shigeru Miyamoto","Gabe Newell"], correct: 0 },
+      { q: "Which country is famous for pizza and pasta?", options: ["France","Italy","Spain","Greece"], correct: 1 },
+      { q: "What year was Roblox released to the public?", options: ["2004","2006","2010","2012"], correct: 1 },
+      { q: "What does CPU stand for?", options: ["Central Processing Unit","Computer Power Utility","Core Power Unit","Central Program User"], correct: 0 },
+      { q: "Which superhero is also known as ‘The Dark Knight’?", options: ["Superman","Spider-Man","Batman","Iron Man"], correct: 2 },
+      { q: "In Minecraft, which mob explodes?", options: ["Skeleton","Creeper","Zombie","Spider"], correct: 1 },
+      { q: "Which gas do humans breathe in to survive?", options: ["Carbon dioxide","Oxygen","Nitrogen","Helium"], correct: 1 },
+      { q: "Who painted the Mona Lisa?", options: ["Leonardo da Vinci","Pablo Picasso","Michelangelo","Van Gogh"], correct: 0 },
+      { q: "What’s the largest animal in the world?", options: ["Elephant","Blue Whale","Giraffe","Great White Shark"], correct: 1 },
+      { q: "What’s the hardest natural material on Earth?", options: ["Gold","Iron","Diamond","Steel"], correct: 2 },
+      { q: "In Roblox, what’s the in-game currency called?", options: ["V-Bucks","Robux","Credits","Coins"], correct: 1 },
+      { q: "Which continent is the Sahara Desert on?", options: ["Asia","Africa","South America","Australia"], correct: 1 },
+      { q: "Who is Mario’s brother in Nintendo games?", options: ["Luigi","Wario","Bowser","Donkey Kong"], correct: 0 },
+      { q: "Which YouTuber is known as the ‘Minecraft King’?", options: ["MrBeast","Dream","PewDiePie","Ninja"], correct: 1 },
+      { q: "What’s 12 × 12?", options: ["124","122","144","132"], correct: 2 },
+      { q: "Which is the most-played game on Roblox (as of 2025)?", options: ["Brookhaven 🏡RP","Adopt Me!","Blox Fruits","Doors"], correct: 0 },
+      { q: "What’s the national sport of Japan?", options: ["Judo","Karate","Sumo Wrestling","Baseball"], correct: 2 },
+    ];
+
+    // ===== STATE =====
+    let players = []; // {id, name, score, gotIt}
+    let order = [...QUIZ.keys()];
+    let index = 0;
+    let timerSecs = 20;
+    let ticking = null;
+
+    // ===== ELEMENTS =====
+    const lobby = document.getElementById('lobby');
+    const game = document.getElementById('game');
+    const scoreboard = document.getElementById('scoreboard');
+    const gameover = document.getElementById('gameover');
+
+    const playersEl = document.getElementById('players');
+    const leaderboardEl = document.getElementById('leaderboard');
+    const finalboardEl = document.getElementById('finalboard');
+
+    const qHead = document.getElementById('qHead');
+    const qText = document.getElementById('qText');
+    const answersEl = document.getElementById('answers');
+    const timerEl = document.getElementById('timer');
+    const barEl = document.getElementById('bar');
+
+    const addPlayerBtn = document.getElementById('addPlayerBtn');
+    const clearPlayersBtn = document.getElementById('clearPlayers');
+    const startBtn = document.getElementById('startBtn');
+    const shuffleBtn = document.getElementById('shuffleQuestions');
+    const awardBtn = document.getElementById('awardBtn');
+    const revealBtn = document.getElementById('revealBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const qTimerSel = document.getElementById('qTimer');
+
+    const exportBtn = document.getElementById('exportBtn');
+    const playAgainBtn = document.getElementById('playAgain');
+
+    // ===== HELPERS =====
+    const uid = () => Math.random().toString(36).slice(2, 9);
+    const save = () => localStorage.setItem('mini-kahoot', JSON.stringify({ players, order, index, timerSecs }));
+    const load = () => {
+      try {
+        const raw = localStorage.getItem('mini-kahoot');
+        if(!raw) return;
+        const obj = JSON.parse(raw);
+        if(obj && Array.isArray(obj.players)) { players = obj.players; order = obj.order ?? order; index = obj.index ?? 0; timerSecs = obj.timerSecs ?? 20; }
+      } catch(e){ /* ignore */ }
+    };
+
+    const renderPlayers = () => {
+      playersEl.innerHTML = '';
+      players.forEach(p => {
+        const div = document.createElement('div');
+        div.className = 'player';
+        div.innerHTML = `<span class="name">${escapeHtml(p.name)}</span><span class="score">${p.score}</span>`;
+        const actions = document.createElement('div');
+        actions.style.display = 'flex';
+        actions.style.gap = '6px';
+        const del = document.createElement('button');
+        del.className = 'danger';
+        del.textContent = '×';
+        del.title = 'Remove player';
+        del.onclick = () => { players = players.filter(x => x.id !== p.id); save(); renderPlayers(); renderLeaderboard(); };
+        actions.appendChild(del);
+        div.appendChild(actions);
+        playersEl.appendChild(div);
+      });
+    };
+
+    const renderLeaderboard = () => {
+      leaderboardEl.innerHTML = '';
+      [...players].sort((a,b)=>b.score - a.score).forEach((p,i)=>{
+        const col = document.createElement('div');
+        col.className = 'col';
+        col.innerHTML = `<div class="player"><span>${i+1}. <b>${escapeHtml(p.name)}</b></span><span class="score">${p.score}</span></div>`;
+        leaderboardEl.appendChild(col);
+      });
+    };
+
+    function escapeHtml(s){
+      return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    function shuffle(a){
+      for(let i=a.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; }
+      return a;
+    }
+
+    function setTimer(seconds){
+      timerSecs = seconds; qTimerSel.value = String(seconds); save();
+    }
+
+    // ===== GAME FLOW =====
+    function startGame(){
+      if(players.length === 0){
+        // If no players, make a quick default one
+        players.push({ id: uid(), name: 'Player 1', score: 0, gotIt: false });
+      }
+      lobby.hidden = true; game.hidden = false; scoreboard.hidden = false; gameover.hidden = true;
+      renderLeaderboard();
+      loadQuestion();
+    }
+
+    function loadQuestion(){
+      awardBtn.disabled = true;
+      revealBtn.disabled = false;
+      const qi = order[index];
+      const item = QUIZ[qi];
+      qHead.textContent = `Question ${index+1} / ${order.length}`;
+      qText.textContent = item.q;
+      answersEl.innerHTML = '';
+
+      item.options.forEach((opt, i)=>{
+        const div = document.createElement('button');
+        div.className = 'answer';
+        div.textContent = opt;
+        div.onclick = () => highlight(i);
+        answersEl.appendChild(div);
+      });
+
+      // Reset per-question flags
+      players.forEach(p=>p.gotIt = false);
+      // Start timer
+      runTimer(timerSecs);
+    }
+
+    function runTimer(secs){
+      clearInterval(ticking);
+      let left = secs;
+      timerEl.textContent = left;
+      barEl.style.width = '100%';
+      ticking = setInterval(()=>{
+        left -= 1;
+        timerEl.textContent = Math.max(0,left);
+        barEl.style.width = `${Math.max(0, left/secs*100)}%`;
+        if(left <= 0){ clearInterval(ticking); revealAnswer(); }
+      }, 1000);
+    }
+
+    function highlight(i){
+      // For host preview only; selection does not award points until reveal
+      const children = [...answersEl.children];
+      children.forEach(btn=>btn.classList.remove('wrong','correct'));
+      const qi = order[index];
+      const item = QUIZ[qi];
+      children.forEach((btn, idx)=>{
+        if(idx === item.correct && (revealBtn.disabled)) btn.classList.add('correct');
+      });
+    }
+
+    function revealAnswer(){
+      revealBtn.disabled = true;
+      clearInterval(ticking);
+      const qi = order[index];
+      const item = QUIZ[qi];
+      [...answersEl.children].forEach((btn, idx)=>{
+        btn.classList.add('disabled');
+        if(idx === item.correct){ btn.classList.add('correct'); }
+        else { btn.classList.add('wrong'); }
+      });
+      // Enable awarding points
+      awardBtn.disabled = false;
+      // Toggle gotIt by clicking player chips
+      renderTogglableLeaderboard();
+    }
+
+    function renderTogglableLeaderboard(){
+      leaderboardEl.innerHTML = '';
+      players.forEach((p)=>{
+        const col = document.createElement('div');
+        col.className = 'col';
+        const div = document.createElement('div');
+        div.className = 'player';
+        const tag = document.createElement('span');
+        tag.innerHTML = `<b>${escapeHtml(p.name)}</b>`;
+        const right = document.createElement('span');
+        right.textContent = p.gotIt ? '✔' : '–';
+        right.style.fontWeight = '900';
+        right.style.color = p.gotIt ? '#22c55e' : '#cbd5e1';
+        div.onclick = ()=>{ p.gotIt = !p.gotIt; right.textContent = p.gotIt ? '✔' : '–'; right.style.color = p.gotIt ? '#22c55e' : '#cbd5e1'; };
+        div.appendChild(tag); div.appendChild(right);
+        col.appendChild(div);
+        leaderboardEl.appendChild(col);
+      });
+    }
+
+    function awardPoints(){
+      const qi = order[index];
+      const base = 1000; // base points per correct
+      players.forEach(p=>{ if(p.gotIt) p.score += base; });
+      save();
+      renderLeaderboard();
+      awardBtn.disabled = true;
+    }
+
+    function nextQuestion(){
+      if(index < order.length - 1){
+        index++; save(); loadQuestion(); renderLeaderboard();
+      } else {
+        endGame();
+      }
+    }
+
+    function endGame(){
+      game.hidden = true; scoreboard.hidden = false; gameover.hidden = false;
+      finalboardEl.innerHTML = '';
+      [...players].sort((a,b)=>b.score-a.score).forEach((p,i)=>{
+        const col = document.createElement('div'); col.className = 'col';
+        col.innerHTML = `<div class='player'><span>${i+1}. <b>${escapeHtml(p.name)}</b></span><span class='score'>${p.score}</span></div>`;
+        finalboardEl.appendChild(col);
+      });
+    }
+
+    // ===== EVENT WIRES =====
+    document.getElementById('playerName').addEventListener('keydown', (e)=>{ if(e.key==='Enter') addPlayerBtn.click(); });
+    addPlayerBtn.onclick = () => {
+      const nameEl = document.getElementById('playerName');
+      const name = nameEl.value.trim();
+      if(!name) return;
+      players.push({ id: uid(), name, score: 0, gotIt: false });
+      nameEl.value=''; save(); renderPlayers(); renderLeaderboard();
+    };
+
+    clearPlayersBtn.onclick = ()=>{ if(confirm('Remove all players?')) { players = []; save(); renderPlayers(); renderLeaderboard(); } };
+    shuffleBtn.onclick = ()=>{ shuffle(order); save(); alert('Questions shuffled!'); };
+
+    qTimerSel.onchange = (e)=> setTimer(parseInt(e.target.value,10));
+
+    startBtn.onclick = startGame;
+    revealBtn.onclick = revealAnswer;
+    awardBtn.onclick = awardPoints;
+    nextBtn.onclick = nextQuestion;
+
+    playAgainBtn.onclick = ()=>{ index = 0; players.forEach(p=>p.score=0); save(); lobby.hidden=false; game.hidden=true; scoreboard.hidden=true; gameover.hidden=true; renderPlayers(); };
+    exportBtn.onclick = ()=>{
+      const data = { time: new Date().toISOString(), players: [...players].sort((a,b)=>b.score-a.score) };
+      const blob = new Blob([JSON.stringify(data,null,2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'mini-kahoot-scores.json'; a.click(); URL.revokeObjectURL(url);
+    };
+
+    // ===== BOOT =====
+    load();
+    renderPlayers();
+    setTimer(timerSecs);
+  </script>
+</body>
+</html>
